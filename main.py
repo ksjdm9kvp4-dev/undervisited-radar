@@ -28,8 +28,35 @@ snapshots; nothing here is tuned to a hidden case):
    the top 10 picks, crossed with the Poisson-binomial distribution of
    the remaining games (dynamic programming) — so there is no random
    sampling anywhere and two runs write identical bytes.
-4. Tiny snapshots (fewer than 20 games, like the brief's worked
+4. A week-heat correction on that length. The model's expected breakout
+   count is miscalibrated by week type: in the practice set it
+   under-predicts hot weeks (viral Bhat 8.4-10.5 against 14-16 true
+   breakouts) and over-predicts cold ones (quiet Bhat ~4.0 against 2-3
+   true), so the exact-expected-score length comes out a pick short
+   when the platform is heating up and a pick long when it is cold.
+   The established-games slope (est_slope, already computed for the
+   week-type gate) separates the two: viral weeks sit at >= 0.018,
+   cold breakout weeks at <= 0.005. So the length is moved one pick
+   longer in hot weeks and one pick shorter in cold weeks. Ranking and
+   probabilities are untouched — only the list length moves. Measured
+   on the 12 practice snapshots: dev total unchanged at 88/96
+   (leave-one-case-out and in-sample alike), mean checker score up
+   from 0.660 to 0.683 in-sample (0.659 to 0.663 leave-one-case-out).
+5. Tiny snapshots (fewer than 20 games, like the brief's worked
    example) are answered with the single most likely eligible game.
+
+Things tried in this revision's analysis and rejected on the numbers
+(all measured leave-one-case-out and in-sample on the 12 practice
+snapshots, L2 = 20): adding est_slope as a 16th model feature (LOCO
+72-80/96, in-sample 80/96 — worse); shrinking the growth slope toward
+0 when a game has few active days (LOCO 80/96, in-sample 80/96 —
+worse, it flips p02 below the bar); tempering the logistic output for
+the length choice (T = 0.7/0.85/1.15/1.4: LOCO 88/80/80/64 — no gain,
+mean score down in every case). The p01 quiet week stays unwinnable:
+its second breakout is a 3-day launch whose daily visits were falling
+at the snapshot (1195 -> 954 -> 810, ranked 37th); no defensible
+change lifts it without also lifting the rising launches that did not
+break out, so no p01-specific rule was added.
 
 Standard library only, no network, deterministic, one pass per case.
 """
@@ -66,6 +93,15 @@ MAX_RANKED = 10
 # tot_slope >= 0.017 / est_slope >= -0.006 — thresholds sit between them).
 NONE_WEEK_TOTAL_SLOPE = 0.008
 NONE_WEEK_EST_SLOPE = -0.005
+
+# Week-heat list-length correction (see docstring point 4): the
+# established-games slope separates hot weeks (>= 0.018, viral in the
+# practice set) from cold breakout weeks (<= 0.005, quiet/normal with a
+# flat or falling established base). The length from best_length() is
+# moved one pick longer in a hot week and one pick shorter in a cold
+# one, clamped to 0..10.
+HOT_WEEK_EST_SLOPE = 0.018
+COLD_WEEK_EST_SLOPE = 0.005
 
 
 def _median(values):
@@ -275,6 +311,14 @@ def rank_snapshot(snapshot):
         return []  # no-breakout week: only the empty list passes
     probs = [p for p, _ in scored]
     k = best_length(probs)
+    # Week-heat correction (docstring point 4): one pick longer when the
+    # platform is heating up, one pick shorter when it is cold. The
+    # lengthening never creates a pick out of an empty list the model
+    # chose deliberately (k == 0 stays 0).
+    if est_slope >= HOT_WEEK_EST_SLOPE and k >= 1:
+        k = min(MAX_RANKED, k + 1)
+    elif est_slope <= COLD_WEEK_EST_SLOPE:
+        k = max(0, k - 1)
     return [gid for _, gid in scored[:k]]
 
 

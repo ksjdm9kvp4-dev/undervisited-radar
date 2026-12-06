@@ -28,7 +28,11 @@ writes `{"ranked": [...]}` to `/output/<id>.out`.
 - **List length:** k (0–10) is picked to maximise the exact expected
   checker score under the model's own probabilities — all 2^10 top-10
   breakout patterns enumerated, the rest convolved exactly, no random
-  sampling anywhere.
+  sampling anywhere — then corrected one pick for week heat: the
+  model's expected breakout count under-predicts hot weeks and
+  over-predicts cold ones, so the length is moved one pick longer when
+  the established-games slope is at least 0.018 and one pick shorter
+  when it is at most 0.005. Ranking and probabilities are untouched.
 - **Tiny snapshots** (fewer than 20 games, like the brief's worked
   example) are answered with the single most likely eligible game.
 
@@ -36,9 +40,9 @@ writes `{"ranked": [...]}` to `/output/<id>.out`.
 
 - Brief example ex1: score 1.0000, pass
 - Practice snapshots: 11 of 12 pass at the 0.4 bar — p02 0.4704,
-  p03 0.4852, p04 0.5617, p05 0.4539, p06 0.5583, p07 0.5834,
-  p08 0.8701, p09 0.7910, p10–p12 1.0000 (empty list, no-breakout
-  weeks). Only the quiet week p01 fails at 0.1461: one of its two
+  p03 0.5585, p04 0.5617, p05 0.4539, p06 0.6067, p07 0.6471,
+  p08 0.9337, p09 0.7910, p10–p12 1.0000 (empty list, no-breakout
+  weeks). Only the quiet week p01 fails at 0.1681: one of its two
   breakouts is a 3-day launch whose daily visits were falling at the
   snapshot (1195 → 954 → 810), and the other — near the cap, flat, low
   favorites — ranked 5th.
